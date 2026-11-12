@@ -1,31 +1,31 @@
+
 import {
   Injectable,
   UnauthorizedException,
   BadRequestException,
+  ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-
 import { UsersService } from '../user/users.service';
-import { CompanyService } from '../company/company.service';
-import { Company } from '../company/entities/company.entity';
-
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
-
 import { UserRole } from '../user/entities/user.entity';
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly usersService: UsersService,
-    private readonly companyService: CompanyService,
     private readonly jwtService: JwtService,
-  ) {}
+  ) { }
 
   async register(registerDto: RegisterDto) {
-    // Check if email already exists
+    if (registerDto.role === UserRole.ADMIN) {
+      throw new ForbiddenException('Admin registration is not allowed');
+    }
+
     const existingUser = await this.usersService.findByEmail(
       registerDto.email,
     );
@@ -36,56 +36,33 @@ export class AuthService {
       );
     }
 
-    // Hash password
-    const saltRounds = 10;
-
-    const hashedPassword = await bcrypt.hash(
-      registerDto.password,
-      saltRounds,
-    );
-
-    // Remove password and company information
-    // from user data
-    const {
-      password,
-      companyName,
-      industry,
-      ...userData
-    } = registerDto;
-
-    // Company can be either Company or undefined
-    let company: Company | undefined;
-
-    // If user is HR, create a company
     if (registerDto.role === UserRole.HR) {
-      // Company name is required for HR
-      if (!companyName) {
+      if (!registerDto.companyName) {
         throw new BadRequestException(
           'Company name is required for HR registration',
         );
       }
 
-      // Industry is required for HR
-      if (!industry) {
+      if (!registerDto.industry) {
         throw new BadRequestException(
           'Industry is required for HR registration',
         );
       }
-
-      // Create company
-      company = await this.companyService.createCompany({
-        name: companyName,
-        industry: industry,
-      });
     }
 
-    // Create user
+    const hashedPassword = await bcrypt.hash(
+      registerDto.password,
+      10,
+    );
+
+    const {
+      password,
+      ...userData
+    } = registerDto;
+
     const user = await this.usersService.create({
       ...userData,
       passwordHash: hashedPassword,
-
-      // If HR, attach the created company
-      ...(company ? { company } : {}),
     });
 
     return user;
@@ -96,7 +73,7 @@ export class AuthService {
       loginDto.email,
     );
 
-    if (!user) {
+    if (!user || !user.passwordHash) {
       throw new UnauthorizedException(
         'Invalid email or password',
       );
@@ -136,17 +113,93 @@ export class AuthService {
     };
   }
 
-  async logout(userId: number) {
-    await this.usersService.update(
-      userId,
-      {
-        hashedRefreshToken: null,
-      } as any,
+  async refreshTokens(refreshToken: string) {
+    if (!refreshToken) {
+      throw new UnauthorizedException('Refresh token is required');
+    }
+
+    let payload: { sub: number };
+
+    try {
+      payload = await this.jwtService.verifyAsync(refreshToken, {
+        secret: this.getRefreshTokenSecret(),
+      });
+    } catch {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    let user;
+
+    try {
+      user = await this.usersService.findOne(payload.sub);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw new UnauthorizedException('User no longer exists');
+      }
+      throw error;
+    }
+
+    const storedHash = await this.usersService.getRefreshTokenHash(user.id);
+
+    if (!storedHash) {
+      throw new UnauthorizedException('Refresh token is no longer valid');
+    }
+
+    const isTokenValid = await bcrypt.compare(refreshToken, storedHash);
+
+    if (!isTokenValid) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+
+    const tokens = await this.generateTokens(
+      user.id,
+      user.email,
+      user.role,
     );
+
+    await this.updateRefreshTokenHash(
+      user.id,
+      tokens.refreshToken,
+    );
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        role: user.role,
+        firstName: user.firstName,
+        lastName: user.lastName,
+      },
+      ...tokens,
+    };
+  }
+
+  async logout(userId: number) {
+    await this.usersService.clearRefreshTokenHash(userId);
 
     return {
       message: 'Logged out successfully',
     };
+  }
+
+  private getAccessTokenSecret(): string {
+    const secret = process.env.ACCESS_TOKEN_SECRET;
+
+    if (!secret) {
+      throw new Error('ACCESS_TOKEN_SECRET is not configured');
+    }
+
+    return secret;
+  }
+
+  private getRefreshTokenSecret(): string {
+    const secret = process.env.REFRESH_TOKEN_SECRET;
+
+    if (!secret) {
+      throw new Error('REFRESH_TOKEN_SECRET is not configured');
+    }
+
+    return secret;
   }
 
   private async generateTokens(
@@ -163,12 +216,12 @@ export class AuthService {
     const [accessToken, refreshToken] =
       await Promise.all([
         this.jwtService.signAsync(payload, {
-          secret: 'Access_Token_Key',
+          secret: this.getAccessTokenSecret(),
           expiresIn: '1d',
         }),
 
         this.jwtService.signAsync(payload, {
-          secret: 'Refresh_TOken_Key',
+          secret: this.getRefreshTokenSecret(),
           expiresIn: '7d',
         }),
       ]);
@@ -183,16 +236,11 @@ export class AuthService {
     userId: number,
     refreshToken: string,
   ) {
-    const hash = await bcrypt.hash(
-      refreshToken,
-      10,
-    );
+    const hash = await bcrypt.hash(refreshToken, 10);
 
-    await this.usersService.update(
+    await this.usersService.setRefreshTokenHash(
       userId,
-      {
-        hashedRefreshToken: hash,
-      } as any,
+      hash,
     );
   }
 }

@@ -1,4 +1,16 @@
-import { Controller, Post, Body, UseGuards, Request, UseInterceptors, UploadedFile, BadRequestException, Res} from '@nestjs/common';
+
+import {
+  Controller,
+  Post,
+  Body,
+  UseGuards,
+  Request,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
+  Res,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
@@ -8,11 +20,47 @@ import { RegisterDto } from './dto/register.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import type { Response } from 'express';
 
-
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) { }
 
+  private setAuthCookies(response: Response, result: any) {
+    const secure = process.env.NODE_ENV === 'production';
+
+    response.cookie('accessToken', result.accessToken, {
+      httpOnly: true,
+      secure,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 24 * 60 * 60 * 1000,
+    });
+
+    response.cookie('refreshToken', result.refreshToken, {
+      httpOnly: true,
+      secure,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+  }
+
+  private clearAuthCookies(response: Response) {
+    const secure = process.env.NODE_ENV === 'production';
+
+    response.clearCookie('accessToken', {
+      httpOnly: true,
+      secure,
+      sameSite: 'lax',
+      path: '/',
+    });
+
+    response.clearCookie('refreshToken', {
+      httpOnly: true,
+      secure,
+      sameSite: 'lax',
+      path: '/',
+    });
+  }
 
   @Post('register')
   @UseInterceptors(
@@ -40,11 +88,9 @@ export class AuthController {
     if (file) {
       registerDto.profilePictureUrl = file.path;
     }
+
     return this.authService.register(registerDto);
   }
-
-
-
 
   @Post('login')
   async login(
@@ -53,30 +99,32 @@ export class AuthController {
   ) {
     const result = await this.authService.login(loginDto);
 
-    response.cookie('accessToken', result.accessToken, {
-      httpOnly: true,
-      secure: false,
-      sameSite: 'lax',
-      maxAge: 24 * 60 * 60 * 1000,
-    });
-
-    response.cookie('refreshToken', result.refreshToken, {
-      httpOnly: true,
-      secure: false,
-      sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    this.setAuthCookies(response, result);
 
     return {
       user: result.user,
     };
   }
 
+  @Post('refresh')
+  async refresh(
+    @Request() req,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const refreshToken = req.cookies?.refreshToken;
 
+    if (!refreshToken) {
+      throw new UnauthorizedException('Refresh token not found');
+    }
 
+    const result = await this.authService.refreshTokens(refreshToken);
 
+    this.setAuthCookies(response, result);
 
-
+    return {
+      user: result.user,
+    };
+  }
 
   @Post('logout')
   @UseGuards(JwtAuthGuard)
@@ -86,14 +134,11 @@ export class AuthController {
   ) {
     await this.authService.logout(req.user.id);
 
-    response.clearCookie('accessToken');
-    response.clearCookie('refreshToken');
+    this.clearAuthCookies(response);
 
     return {
       message: 'Logged out successfully',
     };
   }
-
-
-
 }
+

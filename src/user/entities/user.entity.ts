@@ -1,3 +1,4 @@
+
 import {
   Entity,
   PrimaryGeneratedColumn,
@@ -9,6 +10,7 @@ import {
   JoinColumn,
   ManyToOne,
 } from 'typeorm';
+
 import { Resume } from '../../resume/entities/resume.entity';
 import { Company } from '../../company/entities/company.entity';
 import { Application } from '../../application/entities/application.entity';
@@ -46,8 +48,9 @@ export class User {
   @Column({ nullable: true })
   profilePictureUrl: string;
 
-  @Column({ nullable: true })
-  hashedRefreshToken: string;
+  @Column({ type: 'varchar', nullable: true })
+  hashedRefreshToken: string | null;
+
 
   @ManyToOne(() => Company, (company) => company.users, { nullable: true })
   @JoinColumn({ name: 'companyId' })
@@ -77,3 +80,4 @@ export class User {
   @Column({ nullable: true })
   industry: string;
 }
+

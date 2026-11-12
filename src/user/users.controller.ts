@@ -1,9 +1,26 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, ParseIntPipe, UseInterceptors, UploadedFile, BadRequestException, UseGuards, UnauthorizedException, Req } from '@nestjs/common';
+
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  ParseIntPipe,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
+  UseGuards,
+  UnauthorizedException,
+  Req,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from './entities/user.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -18,7 +35,6 @@ export class UsersController {
   @Roles(UserRole.ADMIN)
   async findAll() {
     const data = await this.usersService.findAll();
-    console.log('Backend returned users:', data); // টার্মিনালে ডেটা লগ দেখার জন্য
     return data;
   }
 
@@ -71,29 +87,19 @@ export class UsersController {
   }
 
   @Patch('profile')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @UseGuards(JwtAuthGuard)
   updateProfile(@Req() req, @Body() updateUserDto: UpdateUserDto) {
     return this.usersService.update(req.user.id, updateUserDto);
   }
 
-<<<<<<< HEAD
-=======
-
->>>>>>> 7505de0 (Update for student)
   @Patch('change-password')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
-  changePassword(@Req() req, @Body() dto: { currentPassword: string; newPassword: string }) {
-<<<<<<< HEAD
-    return this.usersService.changePassword(req.user.id, dto.currentPassword, dto.newPassword);
-=======
+  @UseGuards(JwtAuthGuard)
+  changePassword(@Req() req, @Body() dto: ChangePasswordDto) {
     return this.usersService.changePassword(
       req.user.id,
       dto.currentPassword,
-      dto.newPassword
+      dto.newPassword,
     );
->>>>>>> 7505de0 (Update for student)
   }
 
   @Patch(':id')
@@ -128,7 +134,7 @@ export class UsersController {
     if (file) {
       updateUserDto.profilePictureUrl = file.path;
     }
-    return this.usersService.update(id, updateUserDto);
+    return this.usersService.update(id, updateUserDto, true);
   }
 
   @Delete(':id')
@@ -137,11 +143,5 @@ export class UsersController {
   remove(@Param('id', ParseIntPipe) id: number) {
     return this.usersService.remove(id);
   }
-<<<<<<< HEAD
 }
-=======
 
-
-
-}
->>>>>>> 7505de0 (Update for student)

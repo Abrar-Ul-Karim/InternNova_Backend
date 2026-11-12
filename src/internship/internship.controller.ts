@@ -39,6 +39,7 @@ export class InternshipController {
   }
 
 
+
   @Get(':id')
   getInternshipById(@Param('id', ParseIntPipe) id: number): Promise<Internship | null> {
     return this.internshipService.getInternshipById(id);

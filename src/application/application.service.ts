@@ -1,3 +1,4 @@
+
 import {
   BadRequestException,
   ForbiddenException,
@@ -18,7 +19,7 @@ import { User, UserRole } from '../user/entities/user.entity';
 import { ApplicationStatus } from '../common/enums/application-status.enum';
 import { UpdateApplicationDto } from './dto/update-application.dto';
 import { createHash, randomBytes } from 'crypto';
-import { MailService } from '../mail/mail.service'; // আপনার প্রজেক্টের পাথ অনুযায়ী ইমপোর্ট নিশ্চিত করুন
+import { MailService } from '../mail/mail.service';
 
 @Injectable()
 export class ApplicationService {
@@ -37,7 +38,7 @@ export class ApplicationService {
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
 
-    private readonly mailService: MailService, // <--- আপনার তৈরি করা MailService এখানে ইনজেক্ট করা হলো
+    private readonly mailService: MailService, 
   ) { }
 
   async createApplication(
@@ -106,7 +107,6 @@ export class ApplicationService {
         );
       }
 
-      // Lookup Alumni by Email if provided, else fall back to ID
       if (alumniEmail) {
         referredBy = await this.userRepo.findOne({
           where: {
@@ -121,16 +121,20 @@ export class ApplicationService {
           );
         }
       } else if (referredById) {
-        referredBy = await this.userService.findOne(referredById);
+        referredBy = await this.userRepo.findOne({
+          where: {
+            id: referredById,
+            role: UserRole.ALUMNI,
+          },
+        });
 
-        if (!referredBy || referredBy.role !== UserRole.ALUMNI) {
+        if (!referredBy) {
           throw new BadRequestException(
             'The selected referrer is either invalid or does not hold a registered Alumni account.',
           );
         }
       }
 
-      // Set initial status and crypto token for alumni verification
       initialStatus = ApplicationStatus.PENDING_ALUMNI_APPROVAL;
 
       rawToken = randomBytes(32).toString('hex');
@@ -232,7 +236,7 @@ export class ApplicationService {
     }
 
     if (action === 'approve') {
-      app.status = ApplicationStatus.PENDING; // Approved by Alumni -> Moves to HR review
+      app.status = ApplicationStatus.PENDING;
     } else {
       app.status = ApplicationStatus.REJECTED_BY_ALUMNI;
     }
@@ -416,6 +420,14 @@ export class ApplicationService {
       },
       order: {
         createdAt: 'DESC',
+      },
+    });
+  }
+
+  async findReferralRequests() {
+    return this.applicationRepo.find({
+      where: {
+        status: ApplicationStatus.PENDING_ALUMNI_APPROVAL,
       },
     });
   }

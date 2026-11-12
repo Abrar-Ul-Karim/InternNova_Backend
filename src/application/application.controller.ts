@@ -51,6 +51,11 @@ export class ApplicationController {
   }
 
 
+  @Get('referrals')
+  @Roles(UserRole.ALUMNI)
+  findReferralRequests() {
+    return this.applicationService.findReferralRequests();
+  }
 
 
 
@@ -89,6 +94,8 @@ export class ApplicationController {
   ) {
     return this.applicationService.removeApplication(id, user.id)
   }
+
+
 
 }
 

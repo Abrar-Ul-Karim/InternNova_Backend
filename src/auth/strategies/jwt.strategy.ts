@@ -1,4 +1,10 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+
+import {
+  Injectable,
+  UnauthorizedException,
+  NotFoundException,
+} from '@nestjs/common';
+
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { Request } from 'express';
@@ -6,20 +12,26 @@ import { UsersService } from '../../user/users.service';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
-  constructor(private readonly usersService: UsersService) {
+  constructor(
+    private readonly usersService: UsersService,
+  ) {
+    const accessTokenSecret = process.env.ACCESS_TOKEN_SECRET;
+
+    if (!accessTokenSecret) {
+      throw new Error('ACCESS_TOKEN_SECRET is not configured');
+    }
+
     super({
       jwtFromRequest: (request: Request) => {
-        // First try HttpOnly cookie
         if (request.cookies?.accessToken) {
           return request.cookies.accessToken;
         }
 
-        // fallback to Authorization: Bearer token
         return ExtractJwt.fromAuthHeaderAsBearerToken()(request);
       },
 
       ignoreExpiration: false,
-      secretOrKey: 'Access_Token_Key',
+      secretOrKey: accessTokenSecret,
     });
   }
 
@@ -28,12 +40,28 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     email: string;
     role: string;
   }) {
-    const user = await this.usersService.findOne(payload.sub);
+    let user;
+
+    try {
+      user = await this.usersService.findOne(payload.sub);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw new UnauthorizedException('User no longer exists');
+      }
+
+      throw error;
+    }
 
     if (!user) {
       throw new UnauthorizedException('User no longer exists');
     }
 
-    return user;
+    return {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      firstName: user.firstName,
+      lastName: user.lastName,
+    };
   }
 }

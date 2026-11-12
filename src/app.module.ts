@@ -1,7 +1,11 @@
+
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+
 import { UsersModule } from './user/users.module';
 import { ResumeModule } from './resume/resume.module';
 import { InternshipModule } from './internship/internship.module';
@@ -11,27 +15,31 @@ import { AuthModule } from './auth/auth.module';
 import { InterviewsModule } from './interview/interview.module';
 import { MailModule } from './mail/mail.module';
 import { UploadsController } from './uploads/uploads.controller';
-import { ConfigModule } from '@nestjs/config';
+import { PublicModule } from './public/public.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
     }),
-    TypeOrmModule.forRoot({
-      type: "postgres",
-      host: "localhost",
-      port: 5432,
-      username: "postgres",
-<<<<<<< HEAD
-      password:'1234',
-=======
-      password: 'admin123',
->>>>>>> 7505de0 (Update for student)
-      database: "internnova_db",
-      autoLoadEntities: true,
-      synchronize: true,
+
+    TypeOrmModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => ({
+        type: 'postgres',
+        host: configService.get<string>('DB_HOST'),
+        port: configService.get<number>('DB_PORT', 5432),
+        username: configService.get<string>('DB_USERNAME'),
+        password: configService.get<string>('DB_PASSWORD'),
+        database: configService.get<string>('DB_DATABASE'),
+        autoLoadEntities: true,
+
+        synchronize:
+          configService.get<string>('NODE_ENV') !== 'production',
+      }),
     }),
+
     UsersModule,
     ResumeModule,
     InternshipModule,
@@ -40,9 +48,10 @@ import { ConfigModule } from '@nestjs/config';
     AuthModule,
     InterviewsModule,
     MailModule,
-
+    PublicModule,
   ],
+
   controllers: [AppController, UploadsController],
   providers: [AppService],
 })
-export class AppModule { }
+export class AppModule {}

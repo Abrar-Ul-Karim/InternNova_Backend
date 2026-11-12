@@ -1,3 +1,4 @@
+
 import {
   IsEmail,
   IsNotEmpty,
@@ -11,7 +12,6 @@ import {
 import { UserRole } from '../../user/entities/user.entity';
 
 export class RegisterDto {
-
   @IsString()
   @IsNotEmpty({ message: 'First name is required' })
   firstName: string;
@@ -25,8 +25,8 @@ export class RegisterDto {
   email: string;
 
   @IsString()
-  @MinLength(6, {
-    message: 'Password must be at least 6 characters long',
+  @MinLength(8, {
+    message: 'Password must be at least 8 characters long',
   })
   @Matches(/(?=.*[a-z])/, {
     message: 'Password must contain at least one lowercase letter',
@@ -34,11 +34,13 @@ export class RegisterDto {
   @Matches(/(?=.*[A-Z])/, {
     message: 'Password must contain at least one uppercase letter',
   })
+  @Matches(/(?=.*\d)/, {
+    message: 'Password must contain at least one number',
+  })
   password: string;
 
   @IsEnum(UserRole, {
-    message:
-      'Role must be a valid UserRole enum (e.g. STUDENT, ALUMNI, HR, ADMIN)',
+    message: 'Role must be STUDENT, ALUMNI or HR',
   })
   @IsNotEmpty({ message: 'Role is required' })
   role: UserRole;
@@ -59,3 +61,4 @@ export class RegisterDto {
   @IsOptional()
   industry?: string;
 }
+
