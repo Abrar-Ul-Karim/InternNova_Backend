@@ -28,11 +28,18 @@ import { PublicModule } from './public/public.module';
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         type: 'postgres',
+
         host: configService.get<string>('DB_HOST'),
-        port: configService.get<number>('DB_PORT', 5432),
+        port: Number(configService.get<string>('DB_PORT') || 5432),
         username: configService.get<string>('DB_USERNAME'),
         password: configService.get<string>('DB_PASSWORD'),
         database: configService.get<string>('DB_DATABASE'),
+
+        ssl:
+          configService.get<string>('NODE_ENV') === 'production'
+            ? { rejectUnauthorized: false }
+            : false,
+
         autoLoadEntities: true,
 
         synchronize:
@@ -55,3 +62,4 @@ import { PublicModule } from './public/public.module';
   providers: [AppService],
 })
 export class AppModule {}
+
