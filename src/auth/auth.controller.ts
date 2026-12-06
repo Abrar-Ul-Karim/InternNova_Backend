@@ -30,7 +30,7 @@ export class AuthController {
     response.cookie('accessToken', result.accessToken, {
       httpOnly: true,
       secure,
-      sameSite: 'lax',
+      sameSite: secure ? 'none' : 'lax',
       path: '/',
       maxAge: 24 * 60 * 60 * 1000,
     });
@@ -38,7 +38,7 @@ export class AuthController {
     response.cookie('refreshToken', result.refreshToken, {
       httpOnly: true,
       secure,
-      sameSite: 'lax',
+      sameSite: secure ? 'none' : 'lax',
       path: '/',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
@@ -50,14 +50,14 @@ export class AuthController {
     response.clearCookie('accessToken', {
       httpOnly: true,
       secure,
-      sameSite: 'lax',
+      sameSite: secure ? 'none' : 'lax',
       path: '/',
     });
 
     response.clearCookie('refreshToken', {
       httpOnly: true,
       secure,
-      sameSite: 'lax',
+      sameSite: secure ? 'none' : 'lax',
       path: '/',
     });
   }
