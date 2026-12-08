@@ -76,7 +76,7 @@ export class ApplicationController {
 
 
   @Patch(':id/status')
-  @Roles(UserRole.ADMIN, UserRole.HR)
+  @Roles(UserRole.ADMIN, UserRole.HR, UserRole.ALUMNI)
   updateStatus(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateApplicationDto
